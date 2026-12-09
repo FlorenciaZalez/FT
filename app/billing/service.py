@@ -357,7 +357,7 @@ def _total_volume_for_quantities(
         normalized_quantity = max(int(quantity or 0), 0)
         if normalized_quantity <= 0:
             continue
-        total += Decimal(normalized_quantity) * _to_decimal(product_volumes.get(product_id), FOURPLACES)
+        total += Decimal(normalized_quantity) * product_volumes.get(product_id, Decimal("0"))
     return total.quantize(THREEPLACES, rounding=ROUND_HALF_UP)
 
 
@@ -405,7 +405,7 @@ def _resolve_storage_volume(
     if width <= Decimal("0.00") or height <= Decimal("0.00") or depth <= Decimal("0.00"):
         return Decimal("0.0000")
 
-    return _to_decimal((width * height * depth) / Decimal("1000000"), FOURPLACES)
+    return width * height * depth / Decimal("1000000")
 
 
 def _build_daily_storage_volumes(

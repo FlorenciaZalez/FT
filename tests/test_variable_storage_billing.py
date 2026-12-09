@@ -378,6 +378,17 @@ class VariableStorageBillingAsyncTests(unittest.IsolatedAsyncioTestCase):
         )
 
 
+    def test_small_positive_volume_is_retained_until_stock_is_aggregated(self) -> None:
+        volume = service._resolve_storage_volume(
+            Decimal("0.0000"), Decimal("1.42"), Decimal("0.80"), Decimal("0.43")
+        )
+
+        self.assertEqual(volume, Decimal("0.00000048848"))
+        self.assertEqual(
+            service._total_volume_for_quantities({1: 2000}, {1: volume}),
+            Decimal("0.001"),
+        )
+
     def test_missing_volume_only_blocks_periods_with_occupied_stock(self) -> None:
         missing_volume_ids: set[int] = set()
         volumes = service._build_daily_storage_volumes(
