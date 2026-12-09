@@ -203,6 +203,7 @@ class _ComputedCharge:
     shipping_amount: Decimal
     total: Decimal
     missing_storage: bool
+    missing_storage_skus: list[str]
 
 
 def _to_decimal(value: Decimal | float | int | None, places: Decimal = TWOPLACES) -> Decimal:
@@ -413,6 +414,7 @@ def _build_daily_storage_volumes(
     product_volumes: dict[int, Decimal],
     start_day: date,
     end_day: date,
+    missing_volume_ids: set[int] | None = None,
 ) -> list[Decimal]:
     if end_day < start_day:
         return []
@@ -433,6 +435,12 @@ def _build_daily_storage_volumes(
     daily_volumes: list[Decimal] = []
     current_day = end_day
     while current_day >= start_day:
+        if missing_volume_ids is not None:
+            missing_volume_ids.update(
+                product_id
+                for product_id, quantity in state.items()
+                if quantity > 0 and product_volumes.get(product_id, Decimal("0")) <= 0
+            )
         daily_volumes.append(_total_volume_for_quantities(state, product_volumes))
         while index < len(ordered_movements):
             created_at = ordered_movements[index]["created_at"]
@@ -501,7 +509,7 @@ async def _log_missing_storage_products(
     period: str,
     reason: str,
     product_ids: set[int],
-) -> None:
+) -> list[str]:
     if not product_ids:
         logger.warning(
             "Storage billing missing data for client_id=%s period=%s reason=%s but no product ids were resolved",
@@ -509,7 +517,7 @@ async def _log_missing_storage_products(
             period,
             reason,
         )
-        return
+        return []
 
     rows = (
         await db.execute(
@@ -527,12 +535,14 @@ async def _log_missing_storage_products(
         reason,
         product_summary,
     )
+    return sorted({sku for _, sku, _ in rows if sku}, key=str.casefold)
 
 
 async def _build_variable_storage_daily_rows(
     db: AsyncSession,
     client_id: int,
     period: str,
+    missing_storage_skus: list[str] | None = None,
 ) -> tuple[Decimal, list[tuple[date, Decimal]], bool]:
     start, end = _parse_period(period)
     now = datetime.now(timezone.utc)
@@ -603,43 +613,25 @@ async def _build_variable_storage_daily_rows(
         )
 
     current_total_m3 = _total_volume_for_quantities(current_quantities, product_volumes)
-    invalid_movement_product_ids = _collect_invalid_movement_product_ids(movement_rows, product_volumes, end)
-    if invalid_movement_product_ids:
-        await _log_missing_storage_products(
-            db,
-            client_id,
-            period,
-            "movement-volume-unresolved",
-            invalid_movement_product_ids,
-        )
-        return current_total_m3, [], True
-
+    missing_volume_ids: set[int] = set()
     last_day_of_month = (end - timedelta(days=1)).date()
     billable_end_day = min(effective_end.date(), last_day_of_month)
-    invalid_period_end_stock_product_ids = _collect_invalid_period_end_stock_product_ids(
-        current_quantities,
-        movement_rows,
-        product_volumes,
-        billable_end_day,
-    )
-
     daily_volumes = _build_daily_storage_volumes(
         current_quantities,
         movement_rows,
         product_volumes,
         start.date(),
         billable_end_day,
+        missing_volume_ids,
     )
-    daily_dates = [start.date() + timedelta(days=index) for index in range(len(daily_volumes))]
-    if invalid_period_end_stock_product_ids:
-        await _log_missing_storage_products(
-            db,
-            client_id,
-            period,
-            "period-end-stock-volume-unresolved",
-            invalid_period_end_stock_product_ids,
+    if missing_volume_ids:
+        missing_skus = await _log_missing_storage_products(
+            db, client_id, period, "occupied-stock-volume-unresolved", missing_volume_ids
         )
+        if missing_storage_skus is not None:
+            missing_storage_skus.extend(missing_skus)
         return current_total_m3, [], True
+    daily_dates = [start.date() + timedelta(days=index) for index in range(len(daily_volumes))]
     return current_total_m3, list(zip(daily_dates, daily_volumes)), False
 
 
@@ -648,10 +640,13 @@ async def _calculate_variable_storage_metrics(
     client_id: int,
     period: str,
     storage_rate: Decimal,
+    missing_storage_skus: list[str] | None = None,
 ) -> tuple[Decimal, Decimal, Decimal, bool]:
     start, _ = _parse_period(period)
-    current_total_m3, daily_rows, missing_dimensions = await _build_variable_storage_daily_rows(db, client_id, period)
-    if missing_dimensions:
+    current_total_m3, daily_rows, missing_storage = await _build_variable_storage_daily_rows(
+        db, client_id, period, missing_storage_skus
+    )
+    if missing_storage:
         return current_total_m3, Decimal("0.000"), Decimal("0.00"), True
 
     daily_volumes = [volume for _, volume in daily_rows]
@@ -659,6 +654,24 @@ async def _calculate_variable_storage_metrics(
     accumulated_m3 = _accumulate_storage_volume_for_daily_volumes(daily_volumes)
     storage_amount = _calculate_storage_amount_from_daily_volumes(daily_volumes, storage_rate, days_in_month)
     return current_total_m3, accumulated_m3, storage_amount, False
+
+
+async def get_storage_occupancy(
+    db: AsyncSession,
+    user: User,
+    client_id: int,
+    period: str,
+) -> dict:
+    client = await db.get(Client, client_id)
+    if client is None:
+        raise NotFoundError(f"Client {client_id} not found")
+    check_tenant_access(user, client.id)
+
+    missing_skus: list[str] = []
+    current_m3, _, _ = await _build_variable_storage_daily_rows(
+        db, client.id, _validate_period_string(period), missing_skus
+    )
+    return {"current_m3": float(current_m3), "missing_storage_skus": missing_skus}
 
 
 def _calculate_storage_metrics_from_record(
@@ -1424,6 +1437,7 @@ async def _build_preview_rows(
         shipping_discount_pct = _to_decimal(override.shipping_discount_pct if override and override.shipping_discount_pct is not None else 0)
         shipping_multiplier = _discount_multiplier(shipping_discount_pct)
 
+        missing_storage_skus: list[str] = []
         if fixed_storage_amount is not None:
             total_m3, accumulated_m3, storage_amount, missing_storage = await _calculate_fixed_storage_preview_metrics(
                 db,
@@ -1456,6 +1470,7 @@ async def _build_preview_rows(
                 client.id,
                 period,
                 storage_rate,
+                missing_storage_skus,
             )
 
         order_metrics = order_metrics_by_client.get(client.id, {"total_orders": 0, "shipping_source_amount": Decimal("0.00")})
@@ -1526,6 +1541,7 @@ async def _build_preview_rows(
                 shipping_amount=shipping_amount,
                 total=total,
                 missing_storage=missing_storage,
+                missing_storage_skus=missing_storage_skus,
             )
         )
 
@@ -1587,6 +1603,7 @@ async def preview_charges(db: AsyncSession, user: User, period: str) -> list[dic
             "shipping_amount": float(preview.shipping_amount),
             "total": float(preview.total),
             "missing_storage": preview.missing_storage,
+            "missing_storage_skus": preview.missing_storage_skus,
         }
         for preview in previews
     ]

@@ -92,6 +92,7 @@ class BillingPreviewItem(BaseModel):
     shipping_amount: float
     total: float
     missing_storage: bool
+    missing_storage_skus: list[str]
 
 
 class StorageDailyReportItem(BaseModel):

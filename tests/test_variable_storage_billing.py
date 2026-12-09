@@ -378,5 +378,23 @@ class VariableStorageBillingAsyncTests(unittest.IsolatedAsyncioTestCase):
         )
 
 
+    def test_missing_volume_only_blocks_periods_with_occupied_stock(self) -> None:
+        missing_volume_ids: set[int] = set()
+        volumes = service._build_daily_storage_volumes(
+            current_quantities={1: 4, 2: 2, 3: 0},
+            movement_rows=[
+                {"product_id": 1, "quantity": 4, "created_at": datetime(2026, 12, 2, tzinfo=timezone.utc)},
+                {"product_id": 3, "quantity": -1, "created_at": datetime(2026, 11, 30, tzinfo=timezone.utc)},
+            ],
+            product_volumes={1: Decimal("0"), 2: Decimal("0.5"), 3: Decimal("0")},
+            start_day=date(2026, 11, 1),
+            end_day=date(2026, 11, 30),
+            missing_volume_ids=missing_volume_ids,
+        )
+
+        self.assertEqual(volumes, [Decimal("1.000")] * 30)
+        self.assertEqual(missing_volume_ids, {3})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -64,6 +64,7 @@ export interface BillingPreviewItem {
   shipping_amount: number;
   total: number;
   missing_storage: boolean;
+  missing_storage_skus: string[];
 }
 
 export interface StorageDailyReportRow {
@@ -259,6 +260,7 @@ function normalizeBillingPreviewItem(data: BillingPreviewItem): BillingPreviewIt
     shipping_amount: toFiniteNumber(data.shipping_amount),
     total: toFiniteNumber(data.total),
     missing_storage: Boolean(data.missing_storage),
+    missing_storage_skus: Array.isArray(data.missing_storage_skus) ? data.missing_storage_skus : [],
   };
 }
 
@@ -353,6 +355,18 @@ export async function updateClientBillingRates(
 export async function fetchBillingPreview(period: string): Promise<BillingPreviewItem[]> {
   const { data } = await api.get<BillingPreviewItem[]>('/billing/preview', { params: { period } });
   return data.map(normalizeBillingPreviewItem);
+}
+
+export interface StorageOccupancy {
+  current_m3: number;
+  missing_storage_skus: string[];
+}
+
+export async function fetchStorageOccupancy(clientId: number, period: string): Promise<StorageOccupancy> {
+  const { data } = await api.get<StorageOccupancy>('/billing/storage-occupancy', {
+    params: { client_id: clientId, period },
+  });
+  return data;
 }
 
 export async function fetchStorageDailyReport(clientId: number, period: string): Promise<StorageDailyReport> {

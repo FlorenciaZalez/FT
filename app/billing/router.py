@@ -78,6 +78,16 @@ async def preview_billing(
     return await service.preview_charges(db, user, period)
 
 
+@router.get("/storage-occupancy")
+async def get_storage_occupancy(
+    client_id: int = Query(..., ge=1),
+    period: str = Query(..., regex=r"^\d{4}-\d{2}$"),
+    user: User = Depends(require_any),
+    db: AsyncSession = Depends(get_db),
+):
+    return await service.get_storage_occupancy(db, user, client_id, period)
+
+
 @router.get("/storage-daily-report", response_model=StorageDailyReportResponse)
 async def get_storage_daily_report(
     client_id: int = Query(..., ge=1),

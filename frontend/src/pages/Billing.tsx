@@ -706,6 +706,18 @@ export default function Billing() {
                                   </div>
                                 </div>
 
+                                {item.missing_storage_skus.length > 0 && (
+                                  <div className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                                    <p className="font-medium">SKU sin volumen válido para calcular el almacenamiento ({item.missing_storage_skus.length})</p>
+                                    <p className="mt-1">Buscá estos SKU en Productos y completá las medidas de la caja.</p>
+                                    <ul className="mt-2 flex flex-wrap gap-2">
+                                      {item.missing_storage_skus.map((sku) => (
+                                        <li key={sku} className="rounded bg-white px-2 py-1 font-mono text-xs">{sku}</li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                )}
+
                                 {breakdownRows.length === 0 ? (
                                   <div className="px-4 py-4 text-sm text-gray-500">No hay conceptos facturables para este cliente en el período.</div>
                                 ) : (

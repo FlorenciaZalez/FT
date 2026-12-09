@@ -7,10 +7,12 @@ import {
   deleteClientStorageRecord,
   fetchBillingPreview,
   fetchClientStorageRecords,
+  fetchStorageOccupancy,
   fetchStorageDailyReport,
   updateClientStorageRecord,
   type BillingPreviewItem,
   type ClientStorageRecord,
+  type StorageOccupancy,
   type StorageDailyReport,
 } from '../services/billing';
 import { fetchProducts } from '../services/products';
@@ -63,6 +65,7 @@ export default function ClientDetail() {
   const [storageRecords, setStorageRecords] = useState<ClientStorageRecord[]>([]);
   const [currentBillingPreview, setCurrentBillingPreview] = useState<BillingPreviewItem | null>(null);
   const [currentStorageReport, setCurrentStorageReport] = useState<StorageDailyReport | null>(null);
+  const [storageOccupancy, setStorageOccupancy] = useState<StorageOccupancy | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState<TabKey>('pedidos');
@@ -91,13 +94,14 @@ export default function ClientDetail() {
 
         setClient(clientData);
 
-        const [ordersResult, productsResult, stockResult, storageResult, previewResult, storageReportResult] = await Promise.allSettled([
+        const [ordersResult, productsResult, stockResult, storageResult, previewResult, storageReportResult, occupancyResult] = await Promise.allSettled([
           fetchOrders(),
           fetchProducts(),
           fetchStockSummary({ clientId, limit: 200 }),
           fetchClientStorageRecords({ client_id: clientId }),
           fetchBillingPreview(targetPeriod),
           fetchStorageDailyReport(clientId, targetPeriod),
+          clientData.variable_storage_enabled ? fetchStorageOccupancy(clientId, targetPeriod) : null,
         ]);
 
         if (cancelled) return;
@@ -133,6 +137,7 @@ export default function ClientDetail() {
           setCurrentBillingPreview(null);
         }
 
+        setStorageOccupancy(occupancyResult.status === 'fulfilled' ? occupancyResult.value : null);
         if (storageReportResult.status === 'fulfilled') {
           setCurrentStorageReport(storageReportResult.value);
         } else {
@@ -463,17 +468,24 @@ export default function ClientDetail() {
                 <p className="text-sm font-semibold text-blue-700">La ocupación de este cliente se calcula automáticamente por stock</p>
                 <p className="text-sm text-blue-700 mt-1">
                   {currentStorageReport
-                    ? `${currentStorageReport.current_m3.toFixed(3)} m3 actuales para ${formatPeriodLabel(currentPeriod)}.`
-                    : `Todavía no hay un resumen automático disponible para ${formatPeriodLabel(currentPeriod)}.`}
+                    ? `${currentStorageReport.current_m3.toFixed(3)} m³ de stock actual para ${formatPeriodLabel(currentPeriod)}.`
+                    : storageOccupancy
+                      ? `${storageOccupancy.current_m3.toFixed(3)} m³ de stock actual con volumen calculable.`
+                      : `Todavía no hay un resumen automático disponible para ${formatPeriodLabel(currentPeriod)}.`}
                 </p>
               </div>
 
-              {currentBillingPreview?.missing_storage && (
+              {(currentBillingPreview?.missing_storage || Boolean(storageOccupancy?.missing_storage_skus.length)) && (
                 <div className="mx-4 mt-4 rounded-xl border border-yellow-200 bg-yellow-50 px-4 py-3">
                   <p className="text-sm font-semibold text-yellow-800">Hay productos sin volumen o dimensiones completas</p>
                   <p className="text-sm text-yellow-800 mt-1">
                     Finanzas calcula los m3 automáticos con los datos de volumen de cada producto. Si faltan medidas, el total puede quedar por debajo del stock real.
                   </p>
+                  {!!storageOccupancy?.missing_storage_skus.length && (
+                    <p className="mt-2 break-words text-sm text-yellow-800">
+                      SKU afectados · {storageOccupancy.missing_storage_skus.join(', ')}
+                    </p>
+                  )}
                   <p className="text-sm text-yellow-800 mt-2">
                     Si necesitás facturar igual este mes, cargá una ocupación manual para usarla como override en el remito.
                   </p>
@@ -539,7 +551,7 @@ export default function ClientDetail() {
             <div className="mx-4 mt-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
               <p className="text-sm font-semibold text-blue-700">Este cliente se factura con abono fijo mensual</p>
               <p className="text-sm text-blue-700 mt-1">
-                {`${currentStorageReport.current_m3.toFixed(3)} m3 actuales para ${formatPeriodLabel(currentPeriod)}.`}
+                {`${currentStorageReport.current_m3.toFixed(3)} m³ de stock actual para ${formatPeriodLabel(currentPeriod)}.`}
               </p>
               {storageReferenceM3 > currentStorageReport.current_m3 + 0.0005 && (
                 <p className="text-sm text-blue-700 mt-1">
