@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import app.models  # noqa: F401
 from app.billing import service
+from app.products.service import _normalize_product_volume
 from app.common.exceptions import BadRequestError
 
 
@@ -378,6 +379,18 @@ class VariableStorageBillingAsyncTests(unittest.IsolatedAsyncioTestCase):
         )
 
 
+    def test_small_boxes_keep_precision_through_storage_billing(self) -> None:
+        product = dict(width_cm=3, height_cm=2, depth_cm=2)
+        _normalize_product_volume(product)
+        unit = service._resolve_storage_volume(**product)
+        self.assertEqual(unit, Decimal("0.000012"))
+        self.assertEqual(service._resolve_storage_volume(0, 3, 2, 2), unit)
+        total = service._total_volume_for_quantities({1: 300}, {1: unit})
+        self.assertEqual(total, Decimal("0.0036"))
+        self.assertEqual(service._calculate_storage_amount_from_daily_volumes(
+            daily_volumes=[total] * 30, storage_rate=Decimal("3000"), days_in_month=30,
+        ), Decimal("10.80"))
+
     def test_small_positive_volume_is_retained_until_stock_is_aggregated(self) -> None:
         volume = service._resolve_storage_volume(
             Decimal("0.0000"), Decimal("1.42"), Decimal("0.80"), Decimal("0.43")
@@ -386,7 +399,7 @@ class VariableStorageBillingAsyncTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(volume, Decimal("0.00000048848"))
         self.assertEqual(
             service._total_volume_for_quantities({1: 2000}, {1: volume}),
-            Decimal("0.001"),
+            Decimal("0.00097696"),
         )
 
     def test_missing_volume_only_blocks_periods_with_occupied_stock(self) -> None:

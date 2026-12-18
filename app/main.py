@@ -12,6 +12,7 @@ import app.models  # noqa: F401
 from app.admin_seed_router import router as admin_seed_router
 from app.auth.router import router as auth_router
 from app.clients.router import router as clients_router
+from app.products.volume_schema import UPGRADE_VOLUME_SQL
 from app.products.router import router as products_router
 from app.locations.router import router as locations_router
 from app.stock.router import router as stock_router
@@ -31,7 +32,7 @@ from app.database import Base, engine
 app = FastAPI(
     title="Stock & Fulfillment SaaS",
     description="Sistema multi-tenant de gestión de stock y fulfillment",
-    version="0.1.0",
+    version="0.1.1",
 )
 
 API_PREFIX = "/api/v1"
@@ -270,6 +271,7 @@ async def _ensure_runtime_schema() -> None:
                 """
             )
         )
+        await connection.execute(text(UPGRADE_VOLUME_SQL))
         await connection.execute(
             text(
                 """
@@ -461,7 +463,7 @@ def root():
 # ✅ Health
 @app.get("/health")
 async def health():
-    return {"status": "ok", "version": "0.1.0"}
+    return {"status": "ok", "version": "0.1.1"}
 
 
 # ✅ CORS

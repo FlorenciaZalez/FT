@@ -43,7 +43,7 @@ class Product(Base):
     width_cm: Mapped[float | None] = mapped_column(Numeric(10, 2))
     height_cm: Mapped[float | None] = mapped_column(Numeric(10, 2))
     depth_cm: Mapped[float | None] = mapped_column(Numeric(10, 2))
-    volume_m3: Mapped[float | None] = mapped_column(Numeric(12, 4))
+    volume_m3: Mapped[float | None] = mapped_column(Numeric(20, 12))
     image_url: Mapped[str | None] = mapped_column(String(500))
     location_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("warehouse_locations.id", ondelete="SET NULL"), index=True

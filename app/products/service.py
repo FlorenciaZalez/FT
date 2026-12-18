@@ -1,4 +1,4 @@
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
 from sqlalchemy import select, func, cast, String
 from sqlalchemy.orm import selectinload
@@ -80,7 +80,7 @@ def _normalize_product_volume(data: dict, current_product: Product | None = None
         width = Decimal(str(resolved_dimensions["width_cm"]))
         height = Decimal(str(resolved_dimensions["height_cm"]))
         depth = Decimal(str(resolved_dimensions["depth_cm"]))
-        data["volume_m3"] = float((width * height * depth / Decimal("1000000")).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
+        data["volume_m3"] = width * height * depth / Decimal("1000000")
     elif any(field in data for field in _DIMENSION_FIELDS):
         data["volume_m3"] = None
 

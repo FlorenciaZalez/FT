@@ -1,3 +1,4 @@
+import { formatVolume } from '../utils/volume';
 import { useState, useEffect, useMemo, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MoreVertical } from 'lucide-react';
@@ -60,12 +61,14 @@ function parseMercadoLibreItemReference(rawValue: string): { normalized: string[
   return { normalized, error: null };
 }
 
-function calculateVolumePreview(widthCm: string, heightCm: string, depthCm: string): string {
+function calculateVolumePreview(widthCm: string, heightCm: string, depthCm: string, stock = 0): string {
   const values = [widthCm, heightCm, depthCm].map((value) => Number(value));
   if (values.some((value) => !Number.isFinite(value) || value <= 0)) {
     return '—';
   }
-  return `${((values[0] * values[1] * values[2]) / 1000000).toFixed(4)} m3`;
+  const volume = (values[0] * values[1] * values[2]) / 1_000_000;
+  const unit = `${formatVolume(volume)} m³ por unidad`;
+  return stock > 0 ? `${unit} · ${formatVolume(volume * stock)} m³ para ${stock} en stock` : unit;
 }
 
 const LOW_STOCK_THRESHOLD = 5;
@@ -259,7 +262,7 @@ export default function Products() {
                   <td className="px-6 py-4">
                     <div className="font-semibold text-gray-900">{p.name}</div>
                     <div className="mt-1 text-[11px] text-gray-500">
-                      {p.volume_m3 !== null ? `${p.volume_m3.toFixed(4)} m3 por unidad` : 'Sin medidas cargadas'}
+                      {p.volume_m3 !== null ? `${formatVolume(p.volume_m3)} m³ por unidad` : 'Sin medidas cargadas'}
                     </div>
                     {!p.is_active && (
                       <div className="mt-1 text-[11px] text-gray-500 uppercase tracking-wide">Inactivo</div>
@@ -400,6 +403,7 @@ export default function Products() {
       {editingProduct && (
         <EditProductModal
           product={editingProduct}
+          stock={stockByProduct.get(editingProduct.id) ?? 0}
           locations={locations}
           onClose={() => setEditingProduct(null)}
           onSaved={() => setEditingProduct(null)}
@@ -486,6 +490,7 @@ function ConfirmModal({
 
 /* ─── Edit Product Modal ─── */
 function EditProductModal({
+  stock,
   product,
   locations,
   onClose,
@@ -494,6 +499,7 @@ function EditProductModal({
   updateProduct,
   deleteProduct,
 }: {
+  stock: number;
   product: Product;
   locations: Location[];
   onClose: () => void;
@@ -520,8 +526,8 @@ function EditProductModal({
     [mlItemReference],
   );
   const volumePreview = useMemo(
-    () => calculateVolumePreview(widthCm, heightCm, depthCm),
-    [widthCm, heightCm, depthCm],
+    () => calculateVolumePreview(widthCm, heightCm, depthCm, stock),
+    [widthCm, heightCm, depthCm, stock],
   );
 
   const handleSubmit = async (e: FormEvent) => {

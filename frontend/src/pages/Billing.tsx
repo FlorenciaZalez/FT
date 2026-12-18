@@ -1,3 +1,4 @@
+import { formatVolume } from '../utils/volume';
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
@@ -44,10 +45,10 @@ function buildStorageDetail(item: BillingPreviewItem): string {
 
   const rateDetail = `Tarifa aplicada ${formatCurrency(storageRate)} por m3/mes${toFiniteNumber(item.storage_discount_pct) > 0 ? ` (base ${formatCurrency(toFiniteNumber(item.storage_base_rate))} - desc ${formatNumber(toFiniteNumber(item.storage_discount_pct), 2)}%)` : ''}`;
   if (usesPeakMonthReference) {
-    return `${formatNumber(currentM3, 3)} m3 actuales · Referencia de cobro ${formatNumber(referenceM3, 3)} m3 (pico del mes) · ${rateDetail}`;
+    return `${formatVolume(currentM3)} m3 actuales · Referencia de cobro ${formatVolume(referenceM3)} m3 (pico del mes) · ${rateDetail}`;
   }
 
-  return `${formatNumber(currentM3, 3)} m3 actuales · ${rateDetail} · Prorrateo diario en el mes`;
+  return `${formatVolume(currentM3)} m3 actuales · ${rateDetail} · Prorrateo diario en el mes`;
 }
 
 export default function Billing() {
@@ -463,7 +464,7 @@ export default function Billing() {
 
       <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         <SummaryCard label={isClient ? 'Acumulado a abonar' : 'Total estimado'} value={formatCurrency(totals.total)} tone="blue" />
-        <SummaryCard label="Almacenamiento actual" value={`${formatNumber(totals.totalM3, 3)} m3`} tone="emerald" />
+        <SummaryCard label="Almacenamiento actual" value={`${formatVolume(totals.totalM3)} m3`} tone="emerald" />
         <SummaryCard label="Pedidos / remitos" value={`${formatNumber(totals.totalOrders, 0)} / ${formatNumber(documents.length, 0)}`} tone="amber" />
         <SummaryCard
           label={isClient ? 'Remitos emitidos' : 'Estado del período'}

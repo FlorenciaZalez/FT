@@ -1,3 +1,4 @@
+import { formatVolume } from '../utils/volume';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { fetchClient, deleteClient, type Client } from '../services/clients';
@@ -468,9 +469,9 @@ export default function ClientDetail() {
                 <p className="text-sm font-semibold text-blue-700">La ocupación de este cliente se calcula automáticamente por stock</p>
                 <p className="text-sm text-blue-700 mt-1">
                   {currentStorageReport
-                    ? `${currentStorageReport.current_m3.toFixed(3)} m³ de stock actual para ${formatPeriodLabel(currentPeriod)}.`
+                    ? `${formatVolume(currentStorageReport.current_m3)} m³ de stock actual para ${formatPeriodLabel(currentPeriod)}.`
                     : storageOccupancy
-                      ? `${storageOccupancy.current_m3.toFixed(3)} m³ de stock actual con volumen calculable.`
+                      ? `${formatVolume(storageOccupancy.current_m3)} m³ de stock actual con volumen calculable.`
                       : `Todavía no hay un resumen automático disponible para ${formatPeriodLabel(currentPeriod)}.`}
                 </p>
               </div>
@@ -510,7 +511,7 @@ export default function ClientDetail() {
                       {storageRecords.map((record) => (
                         <tr key={record.id} className="border-b border-gray-200 hover:bg-gray-50">
                           <td className="px-4 py-3 font-medium text-gray-900">{formatPeriodLabel(record.period)}</td>
-                          <td className="px-4 py-3 text-right text-gray-900">{record.storage_m3.toFixed(3)}</td>
+                          <td className="px-4 py-3 text-right text-gray-900">{formatVolume(record.storage_m3)}</td>
                           <td className="px-4 py-3 text-gray-500 text-xs">{new Date(record.updated_at).toLocaleString('es-AR')}</td>
                           <td className="px-4 py-3">
                             <div className="flex justify-end gap-2">
@@ -551,11 +552,11 @@ export default function ClientDetail() {
             <div className="mx-4 mt-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
               <p className="text-sm font-semibold text-blue-700">Este cliente se factura con abono fijo mensual</p>
               <p className="text-sm text-blue-700 mt-1">
-                {`${currentStorageReport.current_m3.toFixed(3)} m³ de stock actual para ${formatPeriodLabel(currentPeriod)}.`}
+                {`${formatVolume(currentStorageReport.current_m3)} m³ de stock actual para ${formatPeriodLabel(currentPeriod)}.`}
               </p>
               {storageReferenceM3 > currentStorageReport.current_m3 + 0.0005 && (
                 <p className="text-sm text-blue-700 mt-1">
-                  {`Para la liquidación del período se toma ${storageReferenceM3.toFixed(3)} m3 como pico mensual.`}
+                  {`Para la liquidación del período se toma ${formatVolume(storageReferenceM3)} m3 como pico mensual.`}
                 </p>
               )}
               <p className="text-sm text-blue-700 mt-1">
@@ -583,7 +584,7 @@ export default function ClientDetail() {
                 {storageRecords.map((record) => (
                   <tr key={record.id} className="border-b border-gray-200 hover:bg-gray-50">
                     <td className="px-4 py-3 font-medium text-gray-900">{formatPeriodLabel(record.period)}</td>
-                    <td className="px-4 py-3 text-right text-gray-900">{record.storage_m3.toFixed(3)}</td>
+                    <td className="px-4 py-3 text-right text-gray-900">{formatVolume(record.storage_m3)}</td>
                     <td className="px-4 py-3 text-gray-500 text-xs">{new Date(record.updated_at).toLocaleString('es-AR')}</td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-2">

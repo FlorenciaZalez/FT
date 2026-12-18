@@ -1,3 +1,4 @@
+import { formatVolume } from './volume';
 import { jsPDF } from 'jspdf';
 import type { BillingDocument, BillingPreviewItem, Charge, StorageDailyReport } from '../services/billing';
 import { formatCurrency, getChargeStatusLabel } from './billingFormat';
@@ -37,9 +38,9 @@ function buildFileName(prefix: string): string {
 function buildStorageChargeDescription(totalM3: number, accumulatedM3: number, storageAmount: number, storageRate: number, storageDiscountPct: number): string {
   const usesPeakMonthReference = accumulatedM3 > totalM3 + 0.0005 && Math.abs(storageAmount - accumulatedM3 * storageRate) < 0.05;
   if (usesPeakMonthReference) {
-    return `${totalM3.toFixed(3)} m3 actuales / referencia ${accumulatedM3.toFixed(3)} m3 pico del mes / tarifa ${formatCurrency(storageRate)} / desc ${storageDiscountPct}%`;
+    return `${formatVolume(totalM3)} m3 actuales / referencia ${formatVolume(accumulatedM3)} m3 pico del mes / tarifa ${formatCurrency(storageRate)} / desc ${storageDiscountPct}%`;
   }
-  return `${totalM3.toFixed(3)} m3 actuales / tarifa ${formatCurrency(storageRate)} / desc ${storageDiscountPct}%`;
+  return `${formatVolume(totalM3)} m3 actuales / tarifa ${formatCurrency(storageRate)} / desc ${storageDiscountPct}%`;
 }
 
 export function downloadChargesPdf(charges: Charge[], title: string, filePrefix = 'historial-cobros'): void {
@@ -328,7 +329,7 @@ export function downloadStorageDailyReportPdf(report: StorageDailyReport): void 
     cursorY += 6;
     doc.text(`Tarifa mensual aplicada ${formatCurrency(report.storage_rate)} por m3`, margin, cursorY);
     cursorY += 6;
-    doc.text(`Storage total del periodo ${formatCurrency(report.storage_total)} · m3 actuales ${report.current_m3.toFixed(3)}`, margin, cursorY);
+    doc.text(`Storage total del periodo ${formatCurrency(report.storage_total)} · m3 actuales ${formatVolume(report.current_m3)}`, margin, cursorY);
     doc.setTextColor(17, 24, 39);
     cursorY += 10;
   };
@@ -360,7 +361,7 @@ export function downloadStorageDailyReportPdf(report: StorageDailyReport): void 
   report.rows.forEach((row) => {
     ensureSpace(7);
     doc.text(formatCalendarDate(row.date), margin + 2, cursorY);
-    doc.text(row.volume_m3.toFixed(3), margin + 60, cursorY);
+    doc.text(formatVolume(row.volume_m3), margin + 60, cursorY);
     doc.text(formatCurrency(row.amount), pageWidth - margin - 2, cursorY, { align: 'right' });
     cursorY += 7;
   });

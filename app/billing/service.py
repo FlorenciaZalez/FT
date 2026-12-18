@@ -40,6 +40,7 @@ logger = logging.getLogger(__name__)
 TWOPLACES = Decimal("0.01")
 THREEPLACES = Decimal("0.001")
 FOURPLACES = Decimal("0.0001")
+VOLUME_PLACES = Decimal("0.000000000001")
 DEFAULT_BILLING_DAY = 5
 ALERT_DUE_SOON_DAYS = 2
 VARIABLE_STORAGE_MOVEMENT_TYPES = (
@@ -358,7 +359,7 @@ def _total_volume_for_quantities(
         if normalized_quantity <= 0:
             continue
         total += Decimal(normalized_quantity) * product_volumes.get(product_id, Decimal("0"))
-    return total.quantize(THREEPLACES, rounding=ROUND_HALF_UP)
+    return total.quantize(VOLUME_PLACES, rounding=ROUND_HALF_UP)
 
 
 def _calculate_storage_amount_from_daily_volumes(
@@ -372,7 +373,7 @@ def _calculate_storage_amount_from_daily_volumes(
     daily_rate = Decimal(str(storage_rate or 0)) / Decimal(str(days_in_month))
     total = Decimal("0.00")
     for volume in daily_volumes:
-        total += _to_decimal(volume, THREEPLACES) * daily_rate
+        total += _to_decimal(volume, VOLUME_PLACES) * daily_rate
     return total.quantize(TWOPLACES, rounding=ROUND_HALF_UP)
 
 
@@ -381,8 +382,8 @@ def _accumulate_storage_volume_for_daily_volumes(
 ) -> Decimal:
     total = Decimal("0.000")
     for volume in daily_volumes:
-        total += _to_decimal(volume, THREEPLACES)
-    return total.quantize(THREEPLACES, rounding=ROUND_HALF_UP)
+        total += _to_decimal(volume, VOLUME_PLACES)
+    return total.quantize(VOLUME_PLACES, rounding=ROUND_HALF_UP)
 
 
 def _resolve_storage_volume(
@@ -391,7 +392,7 @@ def _resolve_storage_volume(
     height_cm: Decimal | float | int | None,
     depth_cm: Decimal | float | int | None,
 ) -> Decimal:
-    resolved_volume = _to_decimal(volume_m3, FOURPLACES) if volume_m3 is not None else Decimal("0.0000")
+    resolved_volume = _to_decimal(volume_m3, VOLUME_PLACES) if volume_m3 is not None else Decimal("0.0000")
     if resolved_volume > Decimal("0.0000"):
         return resolved_volume
 
@@ -736,10 +737,10 @@ def _calculate_month_peak_storage_metrics(
     storage_rate: Decimal,
 ) -> tuple[Decimal, Decimal, Decimal, bool]:
     if not daily_rows:
-        return _to_decimal(current_total_m3, THREEPLACES), Decimal("0.000"), Decimal("0.00"), False
+        return _to_decimal(current_total_m3, VOLUME_PLACES), Decimal("0.000"), Decimal("0.00"), False
 
-    peak_m3 = max((_to_decimal(volume, THREEPLACES) for _, volume in daily_rows), default=Decimal("0.000"))
-    total_m3 = _to_decimal(current_total_m3, THREEPLACES)
+    peak_m3 = max((_to_decimal(volume, VOLUME_PLACES) for _, volume in daily_rows), default=Decimal("0.000"))
+    total_m3 = _to_decimal(current_total_m3, VOLUME_PLACES)
     storage_amount = _to_decimal(peak_m3 * storage_rate)
     return total_m3, peak_m3, storage_amount, False
 
@@ -875,18 +876,20 @@ async def get_storage_daily_report(
         rows: list[_StorageReportRow] = [
             {
                 "date": row_date,
-                "volume_m3": float(_to_decimal(volume, THREEPLACES)),
-                "amount": float(_to_decimal(_to_decimal(volume, THREEPLACES) * daily_rate_per_m3)),
+                "volume_m3": float(_to_decimal(volume, VOLUME_PLACES)),
+                "amount": float(_to_decimal(_to_decimal(volume, VOLUME_PLACES) * daily_rate_per_m3)),
             }
             for row_date, volume in daily_rows
         ]
-        storage_total = _to_decimal(sum(Decimal(str(item["amount"])) for item in rows), TWOPLACES)
+        storage_total = _calculate_storage_amount_from_daily_volumes(
+            [volume for _, volume in daily_rows], storage_rate, days_in_month
+        )
 
     return {
         "client_id": client.id,
         "client_name": client.name,
         "period": validated_period,
-        "current_m3": float(_to_decimal(current_m3, THREEPLACES)),
+        "current_m3": float(_to_decimal(current_m3, VOLUME_PLACES)),
         "storage_base_rate": float(storage_base_rate),
         "storage_discount_pct": float(storage_discount_pct),
         "storage_rate": float(storage_rate),
